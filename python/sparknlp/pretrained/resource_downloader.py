@@ -14,13 +14,13 @@
 """Contains classes for the ResourceDownloader."""
 
 import sys
-import threading
 
 from py4j.protocol import Py4JJavaError
+from pyspark import SparkContext
 from pyspark.ml import PipelineModel
 
 import sparknlp.internal as _internal
-from sparknlp.pretrained.utils import printProgress
+from sparknlp.pretrained.utils import DownloadProgress
 
 
 class ResourceDownloader(object):
@@ -59,7 +59,7 @@ class ResourceDownloader(object):
     """
 
     @staticmethod
-    def downloadModel(reader, name, language, remote_loc=None, j_dwn='PythonResourceDownloader'):
+    def downloadModel(reader, name, language, remote_loc=None, engine="onnx", skip_preferred_engine=False, j_dwn='PythonResourceDownloader'):
         """Downloads and loads a model with the default downloader. Usually this method
         does not need to be called directly, as it is called by the `pretrained()`
         method of the annotator.
@@ -74,6 +74,12 @@ class ResourceDownloader(object):
             Language of the model
         remote_loc : str, optional
             Directory of the Spark NLP Folder, by default None
+        engine : str, optional
+            Preferred Deep Learning engine used to resolve and download the model,
+            by default "onnx"
+        skip_preferred_engine : bool, optional
+            Whether to skip the preferred engine resolution and use the default
+            engine priority, by default False
         j_dwn : str, optional
             Which java downloader to use, by default 'PythonResourceDownloader'
 
@@ -83,22 +89,20 @@ class ResourceDownloader(object):
             Loaded pretrained annotator/pipeline
         """
         print(name + " download started this may take some time.")
-        file_size = _internal._GetResourceSize(name, language, remote_loc).apply()
+        file_size = _internal._GetResourceSize(name, language, remote_loc, reader.name, engine, skip_preferred_engine).apply()
         if file_size == "-1":
             print("Can not find the model to download please check the name!")
         else:
             print("Approximate size to download " + file_size)
-            stop_threads = False
-            t1 = threading.Thread(target=printProgress, args=(lambda: stop_threads,))
-            t1.start()
+            # DownloadProgress draws from Python and keeps the JVM quiet meanwhile: pyspark
+            # starts the JVM with a piped stdin, so only Python can tell a terminal from a
+            # notebook.
             try:
-                j_obj = _internal._DownloadModel(reader.name, name, language, remote_loc, j_dwn).apply()
+                with DownloadProgress(SparkContext._active_spark_context):
+                    j_obj = _internal._DownloadModel(reader.name, name, language, remote_loc, engine, skip_preferred_engine, j_dwn).apply()
             except Py4JJavaError as e:
                 sys.stdout.write("\n" + str(e))
                 raise e
-            finally:
-                stop_threads = True
-                t1.join()
 
             return reader(classname=None, java_model=j_obj)
 
@@ -116,7 +120,9 @@ class ResourceDownloader(object):
         unzip : Bool, optional
             Used to unzip model, by default 'True'
         """
-        _internal._DownloadModelDirectly(name, remote_loc, unzip).apply()
+        # see downloadModel(): Python draws the progress while the JVM downloads
+        with DownloadProgress(SparkContext._active_spark_context):
+            _internal._DownloadModelDirectly(name, remote_loc, unzip).apply()
 
 
     @staticmethod
@@ -138,20 +144,15 @@ class ResourceDownloader(object):
             The loaded pipeline
         """
         print(name + " download started this may take some time.")
-        file_size = _internal._GetResourceSize(name, language, remote_loc).apply()
+        file_size = _internal._GetResourceSize(name, language, remote_loc, annotator="PipelineModel", engine=None, skip_preferred_engine=True).apply()
         if file_size == "-1":
             print("Can not find the model to download please check the name!")
         else:
             print("Approx size to download " + file_size)
-            stop_threads = False
-            t1 = threading.Thread(target=printProgress, args=(lambda: stop_threads,))
-            t1.start()
-            try:
+            # see downloadModel() above
+            with DownloadProgress(SparkContext._active_spark_context):
                 j_obj = _internal._DownloadPipeline(name, language, remote_loc).apply()
-                jmodel = PipelineModel._from_java(j_obj)
-            finally:
-                stop_threads = True
-                t1.join()
+            jmodel = PipelineModel._from_java(j_obj)
 
             return jmodel
 

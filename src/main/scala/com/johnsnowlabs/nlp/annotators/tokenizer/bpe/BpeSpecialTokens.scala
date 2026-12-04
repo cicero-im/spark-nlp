@@ -95,6 +95,17 @@ private[johnsnowlabs] object SpecialTokens {
 
   def getSpecialTokensForModel(modelType: String, vocab: Map[String, Int]): SpecialTokens =
     modelType match {
+      case "dolphin" =>
+        // Dolphin has no mask token; <unk> stands in. " <Answer/>" separates the task prompt
+        // from the generated answer and is a single token (id 73920).
+        SpecialTokens(
+          vocab,
+          startTokenString = "<s>",
+          endTokenString = "</s>",
+          unkTokenString = "<unk>",
+          maskTokenString = "<unk>",
+          padTokenString = "<pad>",
+          additionalStrings = Array(" <Answer/>"))
       case "roberta" =>
         SpecialTokens(
           vocab,
@@ -137,6 +148,14 @@ private[johnsnowlabs] object SpecialTokens {
           unkTokenString = "<unk>",
           maskTokenString = "<mask>",
           padTokenString = "<pad>")
+      case "olmo" =>
+        SpecialTokens(
+          vocab,
+          startTokenString = "<|endoftext|>",
+          endTokenString = "<|endoftext|>",
+          unkTokenString = "<|endoftext|>",
+          maskTokenString = "<|endoftext|>",
+          padTokenString = "<|padding|>")
       case "clip" =>
         SpecialTokens(
           vocab,
@@ -170,6 +189,22 @@ private[johnsnowlabs] object SpecialTokens {
           unkTokenString = "<|endoftext|>",
           maskTokenString = "<|endoftext|>",
           padTokenString = "<|endoftext|>")
+      case "bert" =>
+        SpecialTokens(
+          vocab,
+          startTokenString = "[CLS]",
+          endTokenString = "[SEP]",
+          unkTokenString = "[UNK]",
+          maskTokenString = "[MASK]",
+          padTokenString = "[PAD]")
+      case "modernbert" =>
+        SpecialTokens(
+          vocab,
+          startTokenString = "[CLS]",
+          endTokenString = "[SEP]",
+          unkTokenString = "[UNK]",
+          maskTokenString = "[MASK]",
+          padTokenString = "[PAD]")
     }
 }
 

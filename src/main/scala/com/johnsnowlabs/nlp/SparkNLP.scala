@@ -17,13 +17,14 @@
 package com.johnsnowlabs.nlp
 
 import com.johnsnowlabs.reader.SparkNLPReader
-import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.SparkSession
+import com.johnsnowlabs.util.Build
 
 import scala.collection.JavaConverters._
 
 object SparkNLP {
 
-  val currentVersion = "5.5.1"
+  val currentVersion: String = Build.version
   val MavenSpark3 = s"com.johnsnowlabs.nlp:spark-nlp_2.12:$currentVersion"
   val MavenGpuSpark3 = s"com.johnsnowlabs.nlp:spark-nlp-gpu_2.12:$currentVersion"
   val MavenSparkSilicon = s"com.johnsnowlabs.nlp:spark-nlp-silicon_2.12:$currentVersion"
@@ -43,13 +44,14 @@ object SparkNLP {
     *   The location to download and extract pretrained Models and Pipelines (by default, it will
     *   be in the users home directory under `cache_pretrained`.)
     * @param log_folder
-    *   The location to use on a cluster for temporarily files such as unpacking indexes for
-    *   WordEmbeddings. By default, this locations is the location of `hadoop.tmp.dir` set via
-    *   Hadoop configuration for Apache Spark. NOTE: `S3` is not supported and it must be local,
-    *   HDFS, or DBFS.
-    * @param cluster_tmp_dir
     *   The location to save logs from annotators during training (By default, it will be in the
     *   users home directory under `annotator_logs`.)
+    * @param cluster_tmp_dir
+    *   The location to use on a cluster for temporary files such as unpacking indexes for
+    *   WordEmbeddings. By default, this location is the location of `hadoop.tmp.dir` set via
+    *   Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, S3, or GCS (gs://)
+    *   path. On S3 and GCS its temporary files are deleted when the Spark application ends. GCS
+    *   requires a Hadoop connector on the driver and executors.
     * @param params
     *   Custom parameters to set for the Spark configuration (Default: `Map.empty`)
     * @return

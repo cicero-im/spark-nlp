@@ -18,6 +18,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 
 import com.johnsnowlabs.ml.ai.RoBertaClassification
 import com.johnsnowlabs.ml.onnx.OnnxWrapper
+import com.johnsnowlabs.ml.openvino.OpenvinoWrapper
 import com.johnsnowlabs.ml.tensorflow._
 import com.johnsnowlabs.ml.util.LoadExternalModel.{
   loadTextAsset,
@@ -264,13 +265,15 @@ class LongformerForSequenceClassification(override val uid: String)
   def setModelIfNotSet(
       spark: SparkSession,
       tensorflowWrapper: Option[TensorflowWrapper],
-      onnxWrapper: Option[OnnxWrapper]): LongformerForSequenceClassification = {
+      onnxWrapper: Option[OnnxWrapper],
+      openvinoWrapper: Option[OpenvinoWrapper]): LongformerForSequenceClassification = {
     if (_model.isEmpty) {
       _model = Some(
         spark.sparkContext.broadcast(
           new RoBertaClassification(
             tensorflowWrapper,
             onnxWrapper,
+            openvinoWrapper,
             sentenceStartTokenId,
             sentenceEndTokenId,
             padTokenId,
@@ -312,24 +315,20 @@ class LongformerForSequenceClassification(override val uid: String)
     *   relationship
     */
   override def batchAnnotate(batchedAnnotations: Seq[Array[Annotation]]): Seq[Seq[Annotation]] = {
-    batchedAnnotations.map(annotations => {
-      val sentences = SentenceSplit.unpack(annotations).toArray
-      val tokenizedSentences = TokenizedWithSentence.unpack(annotations).toArray
+    val rowsOfSentences: Seq[Seq[Sentence]] =
+      batchedAnnotations.map(annotations => SentenceSplit.unpack(annotations))
+    val rowsOfTokenizedSentences: Seq[Seq[TokenizedSentence]] =
+      batchedAnnotations.map(annotations => TokenizedWithSentence.unpack(annotations))
 
-      if (tokenizedSentences.nonEmpty) {
-        getModelIfNotSet.predictSequence(
-          tokenizedSentences,
-          sentences,
-          $(batchSize),
-          $(maxSentenceLength),
-          $(caseSensitive),
-          $(coalesceSentences),
-          $$(labels),
-          $(activation))
-      } else {
-        Seq.empty[Annotation]
-      }
-    })
+    getModelIfNotSet.predictSequenceGrouped(
+      rowsOfTokenizedSentences,
+      rowsOfSentences,
+      $(batchSize),
+      $(maxSentenceLength),
+      $(caseSensitive),
+      $(coalesceSentences),
+      $$(labels),
+      $(activation))
   }
 
   override def onWrite(path: String, spark: SparkSession): Unit = {
@@ -378,7 +377,7 @@ trait ReadLongformerForSequenceDLModel extends ReadTensorflowModel {
 
     val tfWrapper =
       readTensorflowModel(path, spark, "_longformer_classification_tf", initAllTables = false)
-    instance.setModelIfNotSet(spark, Some(tfWrapper), None)
+    instance.setModelIfNotSet(spark, Some(tfWrapper), None, None)
   }
 
   addReader(readModel)
@@ -420,7 +419,7 @@ trait ReadLongformerForSequenceDLModel extends ReadTensorflowModel {
           */
         annotatorModel
           .setSignatures(_signatures)
-          .setModelIfNotSet(spark, Some(tfWrapper), None)
+          .setModelIfNotSet(spark, Some(tfWrapper), None, None)
 
       case _ =>
         throw new Exception(notSupportedEngineError)

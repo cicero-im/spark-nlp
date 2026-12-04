@@ -43,7 +43,9 @@ object ConfigLoader {
       getConfigInfo(ConfigHelper.sessionToken, "") ++
       getConfigInfo(ConfigHelper.awsProfileName, "") ++
       getConfigInfo(ConfigHelper.awsRegion, "") ++
-      getConfigInfo(ConfigHelper.s3SocketTimeout, "0") ++
+      getConfigInfo(ConfigHelper.s3SocketTimeout, "900000") ++
+      getConfigInfo(ConfigHelper.pretrainedDownloadThreads, "10") ++
+      getConfigInfo(ConfigHelper.pretrainedDownloadProgress, "auto") ++
       getConfigInfo(ConfigHelper.storageTmpDir, hadoopTmpDir) ++
       getConfigInfo(ConfigHelper.serializationMode, "object") ++
       getConfigInfo(ConfigHelper.useBroadcast, "true") ++
@@ -55,6 +57,7 @@ object ConfigLoader {
       getConfigInfo(ConfigHelper.awsExternalRegion, "") ++
       getConfigInfo(ConfigHelper.gcpProjectId, "") ++
       getConfigInfo(ConfigHelper.openAIAPIKey, sys.env.getOrElse("OPENAI_API_KEY", "")) ++
+      getConfigInfo(ConfigHelper.vectorDBAPIKey, sys.env.getOrElse("VECTORDB_API_KEY", "")) ++
       getConfigInfo(ConfigHelper.onnxGpuDeviceId, "0") ++
       getConfigInfo(ConfigHelper.onnxIntraOpNumThreads, "6") ++
       getConfigInfo(ConfigHelper.onnxOptimizationLevel, "ALL_OPT") ++

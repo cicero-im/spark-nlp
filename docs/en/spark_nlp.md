@@ -17,15 +17,16 @@ sidebar:
 
 ## Requirements & Setup
 
-Spark NLP is built on top of **Apache Spark 3.x**. For using Spark NLP you need:
+Spark NLP is built on top of **Apache Spark 3.x and 4.x**. For using Spark NLP you need:
 
 {:.list3}
-- Java 8 and 11
-- Apache Spark 3.3.x, 3.2.x, 3.1.x, 3.0.x
+- Java 8 and 11 for Apache Spark 3.x, or Java 17 for Apache Spark 4.x
+- Apache Spark 3.5.x, 3.4.x, 3.3.x, 3.2.x, 3.1.x, 3.0.x (Scala 2.12), or Apache Spark 4.0.0, 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13)
+- On Apache Spark 4.0.0 use the `spark-nlp-spark400_2.13` artifact; on Apache Spark 4.0.1 and later validated Spark 4 versions use `spark-nlp_2.13`
 
 **GPU (optional):**
 
-Spark NLP 5.5.1 is built with TensorFlow 2.7.1 and the following NVIDIA® software are only required for GPU support:
+Spark NLP {{ site.sparknlp_version }} is built with TensorFlow 2.7.1 and the following NVIDIA® software are only required for GPU support:
 
 - NVIDIA® GPU drivers version 450.80.02 or higher
 - CUDA® Toolkit 11.2
@@ -62,7 +63,7 @@ Join our channel, to ask for help and share your feedback. Developers and users 
 Make sure to check out our demos built by Streamlit to showcase Spark NLP in action:
 
 {:.btn-block}
-[Spark NLP Demo](/demo){:.button.button--primary.button--rounded.button--md}
+[Spark NLP Demo](/demos){:.button.button--primary.button--rounded.button--md}
 
 </div></div>
 

@@ -18,14 +18,16 @@ package com.johnsnowlabs.nlp.embeddings
 
 import com.johnsnowlabs.ml.ai.BGE
 import com.johnsnowlabs.ml.onnx.{OnnxWrapper, ReadOnnxModel, WriteOnnxModel}
+import com.johnsnowlabs.ml.openvino.{OpenvinoWrapper, ReadOpenvinoModel, WriteOpenvinoModel}
 import com.johnsnowlabs.ml.tensorflow._
 import com.johnsnowlabs.ml.util.LoadExternalModel.{
   loadTextAsset,
   modelSanityCheck,
   notSupportedEngineError
 }
-import com.johnsnowlabs.ml.util.{ONNX, TensorFlow}
+import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp._
+import com.johnsnowlabs.nlp.annotators.classifier.dl.DistilBertForQuestionAnswering
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.annotators.tokenizer.wordpiece.{BasicTokenizer, WordpieceEncoder}
 import com.johnsnowlabs.nlp.serialization.MapFeature
@@ -50,7 +52,7 @@ import org.slf4j.{Logger, LoggerFactory}
   *   .setInputCols("document")
   *   .setOutputCol("embeddings")
   * }}}
-  * The default model is `"bge_base"`, if no name is provided.
+  * The default model is `"bge_small_en_v1.5"`, if no name is provided.
   *
   * For available pretrained models please see the
   * [[https://sparknlp.org/models?q=BGE Models Hub]].
@@ -91,7 +93,7 @@ import org.slf4j.{Logger, LoggerFactory}
   *   .setInputCol("text")
   *   .setOutputCol("document")
   *
-  * val embeddings = BGEEmbeddings.pretrained("bge_base", "en")
+  * val embeddings = BGEEmbeddings.pretrained("bge_small_en_v1.5", "en")
   *   .setInputCols("document")
   *   .setOutputCol("bge_embeddings")
   *
@@ -150,9 +152,11 @@ class BGEEmbeddings(override val uid: String)
     with HasBatchedAnnotate[BGEEmbeddings]
     with WriteTensorflowModel
     with WriteOnnxModel
+    with WriteOpenvinoModel
     with HasEmbeddingsProperties
     with HasStorageRef
     with HasCaseSensitiveProperties
+    with HasClsTokenProperties
     with HasEngine {
 
   /** Annotator reference id. Used to identify elements in metadata or to refer to this annotator
@@ -201,7 +205,7 @@ class BGEEmbeddings(override val uid: String)
     *
     * @group param
     */
-  val signatures =
+  val signatures: MapFeature[AnnotatorType, AnnotatorType] =
     new MapFeature[String, String](model = this, name = "signatures").setProtected()
   private var _model: Option[Broadcast[BGE]] = None
 
@@ -235,13 +239,15 @@ class BGEEmbeddings(override val uid: String)
   def setModelIfNotSet(
       spark: SparkSession,
       tensorflowWrapper: Option[TensorflowWrapper],
-      onnxWrapper: Option[OnnxWrapper]): BGEEmbeddings = {
+      onnxWrapper: Option[OnnxWrapper],
+      openvinoWrapper: Option[OpenvinoWrapper]): BGEEmbeddings = {
     if (_model.isEmpty) {
       _model = Some(
         spark.sparkContext.broadcast(
           new BGE(
             tensorflowWrapper,
             onnxWrapper,
+            openvinoWrapper,
             configProtoBytes = getConfigProtoBytes,
             sentenceStartTokenId = sentenceStartTokenId,
             sentenceEndTokenId = sentenceEndTokenId,
@@ -272,7 +278,17 @@ class BGEEmbeddings(override val uid: String)
     this
   }
 
-  setDefault(dimension -> 768, batchSize -> 8, maxSentenceLength -> 512, caseSensitive -> false)
+  override def setUseCLSToken(value: Boolean): this.type = {
+    set(this.useCLSToken, value)
+    this
+  }
+
+  setDefault(
+    dimension -> 768,
+    batchSize -> 8,
+    maxSentenceLength -> 512,
+    caseSensitive -> false,
+    useCLSToken -> true)
 
   def tokenize(sentences: Seq[Annotation]): Seq[WordpieceTokenizedSentence] = {
     val basicTokenizer = new BasicTokenizer($(caseSensitive))
@@ -301,9 +317,7 @@ class BGEEmbeddings(override val uid: String)
     */
   override def batchAnnotate(batchedAnnotations: Seq[Array[Annotation]]): Seq[Seq[Annotation]] = {
 
-    val allAnnotations = batchedAnnotations
-      .filter(_.nonEmpty)
-      .zipWithIndex
+    val allAnnotations = batchedAnnotations.zipWithIndex
       .flatMap { case (annotations, i) =>
         annotations.filter(_.result.nonEmpty).map(x => (x, i))
       }
@@ -315,7 +329,8 @@ class BGEEmbeddings(override val uid: String)
         sentences = allAnnotations.map(_._1),
         tokenizedSentences = tokenizedSentences,
         batchSize = $(batchSize),
-        maxSentenceLength = $(maxSentenceLength))
+        maxSentenceLength = $(maxSentenceLength),
+        useCLSToken = $(useCLSToken))
     } else {
       Seq()
     }
@@ -363,6 +378,14 @@ class BGEEmbeddings(override val uid: String)
           suffix,
           BGEEmbeddings.onnxFile)
 
+      case Openvino.name =>
+        writeOpenvinoModel(
+          path,
+          spark,
+          getModelIfNotSet.openvinoWrapper.get,
+          "openvino_model.xml",
+          BGEEmbeddings.openvinoFile)
+
       case _ =>
         throw new Exception(notSupportedEngineError)
     }
@@ -388,7 +411,7 @@ class BGEEmbeddings(override val uid: String)
 trait ReadablePretrainedBGEModel
     extends ParamsAndFeaturesReadable[BGEEmbeddings]
     with HasPretrained[BGEEmbeddings] {
-  override val defaultModelName: Some[String] = Some("bge_base")
+  override val defaultModelName: Some[String] = Some("bge_small_en_v1.5")
 
   /** Java compliant-overrides */
   override def pretrained(): BGEEmbeddings = super.pretrained()
@@ -402,23 +425,28 @@ trait ReadablePretrainedBGEModel
     super.pretrained(name, lang, remoteLoc)
 }
 
-trait ReadBGEDLModel extends ReadTensorflowModel with ReadOnnxModel {
+trait ReadBGEDLModel extends ReadTensorflowModel with ReadOnnxModel with ReadOpenvinoModel {
   this: ParamsAndFeaturesReadable[BGEEmbeddings] =>
 
   override val tfFile: String = "bge_tensorflow"
   override val onnxFile: String = "bge_onnx"
+  override val openvinoFile: String = "bge_openvino"
 
   def readModel(instance: BGEEmbeddings, path: String, spark: SparkSession): Unit = {
 
     instance.getEngine match {
       case TensorFlow.name =>
         val tfWrapper = readTensorflowModel(path, spark, "_bge_tf", initAllTables = false)
-        instance.setModelIfNotSet(spark, Some(tfWrapper), None)
+        instance.setModelIfNotSet(spark, Some(tfWrapper), None, None)
 
       case ONNX.name =>
         val onnxWrapper =
           readOnnxModel(path, spark, "_bge_onnx", zipped = true, useBundle = false, None)
-        instance.setModelIfNotSet(spark, None, Some(onnxWrapper))
+        instance.setModelIfNotSet(spark, None, Some(onnxWrapper), None)
+
+      case Openvino.name =>
+        val openvinoWrapper = readOpenvinoModel(path, spark, "_bge_openvino")
+        instance.setModelIfNotSet(spark, None, None, Some(openvinoWrapper))
 
       case _ =>
         throw new Exception(notSupportedEngineError)
@@ -460,13 +488,24 @@ trait ReadBGEDLModel extends ReadTensorflowModel with ReadOnnxModel {
           */
         annotatorModel
           .setSignatures(_signatures)
-          .setModelIfNotSet(spark, Some(wrapper), None)
+          .setModelIfNotSet(spark, Some(wrapper), None, None)
 
       case ONNX.name =>
         val onnxWrapper =
           OnnxWrapper.read(spark, localModelPath, zipped = false, useBundle = true)
         annotatorModel
-          .setModelIfNotSet(spark, None, Some(onnxWrapper))
+          .setModelIfNotSet(spark, None, Some(onnxWrapper), None)
+
+      case Openvino.name =>
+        val ovWrapper: OpenvinoWrapper =
+          OpenvinoWrapper.read(
+            spark,
+            localModelPath,
+            zipped = false,
+            useBundle = true,
+            detectedEngine = detectedEngine)
+        annotatorModel
+          .setModelIfNotSet(spark, None, None, Some(ovWrapper))
 
       case _ =>
         throw new Exception(notSupportedEngineError)

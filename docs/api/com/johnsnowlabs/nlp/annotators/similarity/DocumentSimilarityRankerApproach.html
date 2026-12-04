@@ -3,9 +3,9 @@
         <head>
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <title>Spark NLP 5.5.1 ScalaDoc  - com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach</title>
-          <meta name="description" content="Spark NLP 5.5.1 ScalaDoc - com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach" />
-          <meta name="keywords" content="Spark NLP 5.5.1 ScalaDoc com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach" />
+          <title>Spark NLP 7.0.2 ScalaDoc  - com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach</title>
+          <meta name="description" content="Spark NLP 7.0.2 ScalaDoc - com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach" />
+          <meta name="keywords" content="Spark NLP 7.0.2 ScalaDoc com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach" />
           <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
           
       
@@ -28,7 +28,7 @@
         </head>
         <body>
       <div id="search">
-        <span id="doc-title">Spark NLP 5.5.1 ScalaDoc<span id="doc-version"></span></span>
+        <span id="doc-title">Spark NLP 7.0.2 ScalaDoc<span id="doc-version"></span></span>
         <span class="close-results"><span class="left">&lt;</span> Back</span>
         <div id="textfilter">
           <span class="input">
@@ -150,6 +150,14 @@
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="../index.html" class="extype" name="com.johnsnowlabs.nlp.annotators">annotators</a></dd></dl></div>
     </li><li class="current-entities indented5">
+                        <a class="object" href="BM25Approach$.html" title="This is the companion object of BM25Approach."></a>
+                        <a class="class" href="BM25Approach.html" title="Trains a BM25 (Okapi BM25) lexical ranker over a corpus of tokenized documents."></a>
+                        <a href="BM25Approach.html" title="Trains a BM25 (Okapi BM25) lexical ranker over a corpus of tokenized documents.">BM25Approach</a>
+                      </li><li class="current-entities indented5">
+                        <a class="object" href="BM25Model$.html" title="This is the companion object of BM25Model."></a>
+                        <a class="class" href="BM25Model.html" title="Fitted model produced by BM25Approach."></a>
+                        <a href="BM25Model.html" title="Fitted model produced by BM25Approach.">BM25Model</a>
+                      </li><li class="current-entities indented5">
                         <a class="object" href="DocumentSimilarityRankerApproach$.html" title="This is the companion object of DocumentSimilarityRankerApproach."></a>
                         <a class="class" href="" title="Annotator that uses LSH techniques present in Spark ML lib to execute approximate nearest neighbors search on top of sentence embeddings."></a>
                         <a href="" title="Annotator that uses LSH techniques present in Spark ML lib to execute approximate nearest neighbors search on top of sentence embeddings.">DocumentSimilarityRankerApproach</a>
@@ -178,9 +186,21 @@
                         <a class="class" href="NeighborsResultSet.html" title=""></a>
                         <a href="NeighborsResultSet.html" title="">NeighborsResultSet</a>
                       </li><li class="current-entities indented5">
+                        <a class="object" href="PairwiseVectorSimilarity$.html" title=""></a>
+                        <a class="class" href="PairwiseVectorSimilarity.html" title="Computes pairwise vector similarity between two sets of sentence embeddings."></a>
+                        <a href="PairwiseVectorSimilarity.html" title="Computes pairwise vector similarity between two sets of sentence embeddings.">PairwiseVectorSimilarity</a>
+                      </li><li class="current-entities indented5">
+                        <span class="separator"></span>
+                        <a class="trait" href="ReadableBM25Model.html" title=""></a>
+                        <a href="ReadableBM25Model.html" title="">ReadableBM25Model</a>
+                      </li><li class="current-entities indented5">
                         <span class="separator"></span>
                         <a class="trait" href="ReadableDocumentSimilarityRanker.html" title=""></a>
                         <a href="ReadableDocumentSimilarityRanker.html" title="">ReadableDocumentSimilarityRanker</a>
+                      </li><li class="current-entities indented5">
+                        <span class="separator"></span>
+                        <a class="trait" href="ReadablePairwiseVectorSimilarity.html" title=""></a>
+                        <a href="ReadablePairwiseVectorSimilarity.html" title="">ReadablePairwiseVectorSimilarity</a>
                       </li>
               </ul>
             </div>
@@ -924,6 +944,22 @@ the first embedding only), 'MAX' (compute the element-wise maximum across embedd
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>Params</dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.HasInputAnnotationCols#extraInputCols" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="extraInputCols:org.apache.spark.ml.param.StringArrayParam"></a><a id="extraInputCols:StringArrayParam"></a>
+      <span class="permalink">
+      <a href="../../../../../com/johnsnowlabs/nlp/annotators/similarity/DocumentSimilarityRankerApproach.html#extraInputCols:org.apache.spark.ml.param.StringArrayParam" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier">final </span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">extraInputCols</span><span class="result">: <span class="extype" name="org.apache.spark.ml.param.StringArrayParam">StringArrayParam</span></span>
+      </span>
+      
+      <div class="fullcomment"><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd><a href="../../HasInputAnnotationCols.html" class="extype" name="com.johnsnowlabs.nlp.HasInputAnnotationCols">HasInputAnnotationCols</a></dd></dl></div>
     </li><li name="org.apache.spark.ml.param.Params#extractParamMap" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="extractParamMap():org.apache.spark.ml.param.ParamMap"></a><a id="extractParamMap():ParamMap"></a>
       <span class="permalink">
@@ -2311,6 +2347,22 @@ the first embedding only), 'MAX' (compute the element-wise maximum across embedd
       </span>
       
       <p class="shortcomment cmt"></p><div class="fullcomment"><div class="comment cmt"></div><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="../../HasEnableCachingProperties.html" class="extype" name="com.johnsnowlabs.nlp.HasEnableCachingProperties">HasEnableCachingProperties</a></dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.HasInputAnnotationCols#setExtraInputCols" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="setExtraInputCols(value:Array[String]):HasInputAnnotationCols.this.type"></a><a id="setExtraInputCols(Array[String]):DocumentSimilarityRankerApproach.this.type"></a>
+      <span class="permalink">
+      <a href="../../../../../com/johnsnowlabs/nlp/annotators/similarity/DocumentSimilarityRankerApproach.html#setExtraInputCols(value:Array[String]):HasInputAnnotationCols.this.type" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">setExtraInputCols</span><span class="params">(<span name="value">value: <span class="extype" name="scala.Array">Array</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>)</span><span class="result">: <a href="" class="extype" name="com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach">DocumentSimilarityRankerApproach</a>.this.type</span>
+      </span>
+      
+      <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="../../HasInputAnnotationCols.html" class="extype" name="com.johnsnowlabs.nlp.HasInputAnnotationCols">HasInputAnnotationCols</a></dd></dl></div>
     </li><li name="com.johnsnowlabs.nlp.annotators.similarity.DocumentSimilarityRankerApproach#setIdentityRanking" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
       <a id="setIdentityRanking(value:Boolean):DocumentSimilarityRankerApproach.this.type"></a><a id="setIdentityRanking(Boolean):DocumentSimilarityRankerApproach.this.type"></a>
       <span class="permalink">

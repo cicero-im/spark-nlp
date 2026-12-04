@@ -18,6 +18,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 
 import com.johnsnowlabs.ml.ai.XlmRoBertaClassification
 import com.johnsnowlabs.ml.onnx.{OnnxWrapper, ReadOnnxModel, WriteOnnxModel}
+import com.johnsnowlabs.ml.openvino.{OpenvinoWrapper, ReadOpenvinoModel, WriteOpenvinoModel}
 import com.johnsnowlabs.ml.tensorflow._
 import com.johnsnowlabs.ml.tensorflow.sentencepiece.{
   ReadSentencePieceModel,
@@ -30,7 +31,7 @@ import com.johnsnowlabs.ml.util.LoadExternalModel.{
   modelSanityCheck,
   notSupportedEngineError
 }
-import com.johnsnowlabs.ml.util.{ONNX, TensorFlow}
+import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp._
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.serialization.MapFeature
@@ -49,7 +50,7 @@ import org.apache.spark.sql.SparkSession
   *   .setInputCols("token", "document")
   *   .setOutputCol("label")
   * }}}
-  * The default model is `"mpnet_base_token_classifier"`, if no name is provided.
+  * The default model is `"xlm_roberta_base_token_classifier_conll03"`, if no name is provided.
   *
   * For available pretrained models please see the
   * [[https://sparknlp.org/models?task=Named+Entity+Recognition Models Hub]].
@@ -125,6 +126,7 @@ class XlmRoBertaForTokenClassification(override val uid: String)
     with HasBatchedAnnotate[XlmRoBertaForTokenClassification]
     with WriteOnnxModel
     with WriteTensorflowModel
+    with WriteOpenvinoModel
     with WriteSentencePieceModel
     with HasCaseSensitiveProperties
     with HasEngine {
@@ -221,6 +223,7 @@ class XlmRoBertaForTokenClassification(override val uid: String)
       spark: SparkSession,
       tensorflowWrapper: Option[TensorflowWrapper],
       onnxWrapper: Option[OnnxWrapper],
+      openvinoWrapper: Option[OpenvinoWrapper],
       spp: SentencePieceWrapper): XlmRoBertaForTokenClassification = {
     if (_model.isEmpty) {
       _model = Some(
@@ -228,6 +231,7 @@ class XlmRoBertaForTokenClassification(override val uid: String)
           new XlmRoBertaClassification(
             tensorflowWrapper,
             onnxWrapper,
+            openvinoWrapper,
             spp,
             configProtoBytes = getConfigProtoBytes,
             tags = $$(labels),
@@ -260,22 +264,15 @@ class XlmRoBertaForTokenClassification(override val uid: String)
     *   relationship
     */
   override def batchAnnotate(batchedAnnotations: Seq[Array[Annotation]]): Seq[Seq[Annotation]] = {
-    val batchedTokenizedSentences: Array[Array[TokenizedSentence]] = batchedAnnotations
-      .map(annotations => TokenizedWithSentence.unpack(annotations).toArray)
-      .toArray
-    /*Return empty if the real tokens are empty*/
-    if (batchedTokenizedSentences.nonEmpty) batchedTokenizedSentences.map(tokenizedSentences => {
+    val rowsOfTokenizedSentences: Seq[Seq[TokenizedSentence]] =
+      batchedAnnotations.map(annotations => TokenizedWithSentence.unpack(annotations))
 
-      getModelIfNotSet.predict(
-        tokenizedSentences,
-        $(batchSize),
-        $(maxSentenceLength),
-        $(caseSensitive),
-        $$(labels))
-    })
-    else {
-      Seq(Seq.empty[Annotation])
-    }
+    getModelIfNotSet.predictGrouped(
+      rowsOfTokenizedSentences,
+      $(batchSize),
+      $(maxSentenceLength),
+      $(caseSensitive),
+      $$(labels))
   }
 
   override def onWrite(path: String, spark: SparkSession): Unit = {
@@ -304,6 +301,13 @@ class XlmRoBertaForTokenClassification(override val uid: String)
           getModelIfNotSet.onnxWrapper.get,
           suffix,
           XlmRoBertaForTokenClassification.onnxFile)
+      case Openvino.name =>
+        writeOpenvinoModel(
+          path,
+          spark,
+          getModelIfNotSet.openvinoWrapper.get,
+          "openvino_model.xml",
+          XlmRoBertaForTokenClassification.openvinoFile)
     }
   }
 }
@@ -311,7 +315,7 @@ class XlmRoBertaForTokenClassification(override val uid: String)
 trait ReadablePretrainedXlmRoBertaForTokenModel
     extends ParamsAndFeaturesReadable[XlmRoBertaForTokenClassification]
     with HasPretrained[XlmRoBertaForTokenClassification] {
-  override val defaultModelName: Some[String] = Some("mpnet_base_token_classifier")
+  override val defaultModelName: Some[String] = Some("xlm_roberta_base_token_classifier_conll03")
 
   /** Java compliant-overrides */
   override def pretrained(): XlmRoBertaForTokenClassification = super.pretrained()
@@ -331,12 +335,14 @@ trait ReadablePretrainedXlmRoBertaForTokenModel
 trait ReadXlmRoBertaForTokenDLModel
     extends ReadTensorflowModel
     with ReadOnnxModel
-    with ReadSentencePieceModel {
+    with ReadSentencePieceModel
+    with ReadOpenvinoModel {
   this: ParamsAndFeaturesReadable[XlmRoBertaForTokenClassification] =>
 
   override val tfFile: String = "xlm_roberta_classification_tensorflow"
   override val onnxFile: String = "xlm_roberta_classification_onnx"
   override val sppFile: String = "xlmroberta_spp"
+  override val openvinoFile: String = "xlm_roberta_classification_openvino"
 
   def readModel(
       instance: XlmRoBertaForTokenClassification,
@@ -349,7 +355,7 @@ trait ReadXlmRoBertaForTokenDLModel
       case TensorFlow.name =>
         val tfWrapper =
           readTensorflowModel(path, spark, "xlm_roberta_classification_tf", initAllTables = false)
-        instance.setModelIfNotSet(spark, Some(tfWrapper), None, spp)
+        instance.setModelIfNotSet(spark, Some(tfWrapper), None, None, spp)
       case ONNX.name =>
         val onnxWrapper =
           readOnnxModel(
@@ -359,7 +365,12 @@ trait ReadXlmRoBertaForTokenDLModel
             zipped = true,
             useBundle = false,
             None)
-        instance.setModelIfNotSet(spark, None, Some(onnxWrapper), spp)
+        instance.setModelIfNotSet(spark, None, Some(onnxWrapper), None, spp)
+      case Openvino.name =>
+        val openvinoWrapper =
+          readOpenvinoModel(path, spark, "xlm_roberta_token_classification_openvino")
+        instance.setModelIfNotSet(spark, None, None, Some(openvinoWrapper), spp)
+
       case _ =>
         throw new Exception(notSupportedEngineError)
     }
@@ -393,13 +404,24 @@ trait ReadXlmRoBertaForTokenDLModel
           */
         annotatorModel
           .setSignatures(_signatures)
-          .setModelIfNotSet(spark, Some(tfWrapper), None, spModel)
+          .setModelIfNotSet(spark, Some(tfWrapper), None, None, spModel)
 
       case ONNX.name =>
         val onnxWrapper =
           OnnxWrapper.read(spark, localModelPath, zipped = false, useBundle = true)
         annotatorModel
-          .setModelIfNotSet(spark, None, Some(onnxWrapper), spModel)
+          .setModelIfNotSet(spark, None, Some(onnxWrapper), None, spModel)
+
+      case Openvino.name =>
+        val ovWrapper: OpenvinoWrapper =
+          OpenvinoWrapper.read(
+            spark,
+            localModelPath,
+            zipped = false,
+            useBundle = true,
+            detectedEngine = detectedEngine)
+        annotatorModel
+          .setModelIfNotSet(spark, None, None, Some(ovWrapper), spModel)
 
       case _ =>
         throw new Exception(notSupportedEngineError)

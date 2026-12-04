@@ -28,9 +28,10 @@ import org.slf4j.{Logger, LoggerFactory}
 
 import java.io.File
 import java.nio.file.{Files, Path, Paths}
+import java.util
 import java.util.UUID
 import scala.collection.JavaConverters._
-
+import java.util.{HashMap => JHashMap}
 class OpenvinoWrapper(var modelName: Option[String] = None) extends Serializable {
 
   /** For Deserialization */
@@ -40,6 +41,14 @@ class OpenvinoWrapper(var modelName: Option[String] = None) extends Serializable
 
   // Important for serialization on none-kyro serializers
   @transient private var compiledModel: CompiledModel = _
+
+  def deleteCompiledModel(): Unit = {
+    this.synchronized {
+      if (compiledModel != null) {
+        compiledModel = null
+      }
+    }
+  }
 
   def getCompiledModel(
       properties: Map[String, String] = Map.empty[String, String]): CompiledModel =
@@ -72,7 +81,16 @@ class OpenvinoWrapper(var modelName: Option[String] = None) extends Serializable
 
 /** Companion object */
 object OpenvinoWrapper {
+  val availableCores = Runtime.getRuntime.availableProcessors()
+  val properties: Map[String, Any] = Map(
+    "ENABLE_HYPER_THREADING" -> true,
+    "INFERENCE_NUM_THREADS" -> availableCores.toString * 2 // 2 threads per core
+  )
 
+  val javaProps = new JHashMap[String, String]()
+  properties.foreach { case (key, value) =>
+    javaProps.put(key, value.toString)
+  }
   private val logger: Logger = LoggerFactory.getLogger(this.getClass.toString)
   private[OpenvinoWrapper] val core: Core =
     try {
@@ -84,6 +102,18 @@ object OpenvinoWrapper {
             "(See https://www.intel.com/content/www/us/en/docs/onetbb/get-started-guide/2021-12/overview.html)")
         throw e
     }
+
+  try {
+    // Set the OpenVINO properties
+    core.set_property("CPU", javaProps)
+  } catch {
+    case e: Exception =>
+      logger.warn("Failed to set CPU NUM_THREADS property, using default value.", e)
+  }
+
+  private val devices: util.List[String] = core.get_available_devices()
+  logger.info(s"Available cores: $availableCores")
+  logger.info(s"Available devices: ${devices.asScala.mkString(", ")}")
 
   private val ModelSuffix = "_ov_model"
 
@@ -218,4 +248,69 @@ object OpenvinoWrapper {
       decoderWithPast: OpenvinoWrapper)
   case class DecoderWrappers(decoder: OpenvinoWrapper)
   case class EncoderDecoderWithoutPastWrappers(encoder: OpenvinoWrapper, decoder: OpenvinoWrapper)
+  case class JanusWrappers(
+      languageModel: OpenvinoWrapper,
+      lmHeadModel: OpenvinoWrapper,
+      visionEmbeddingsModel: OpenvinoWrapper,
+      textEmbeddingsModel: OpenvinoWrapper,
+      mergeModel: OpenvinoWrapper,
+      genHeadModel: OpenvinoWrapper,
+      genEmbeddingsModel: OpenvinoWrapper,
+      genDecoderModel: OpenvinoWrapper)
+  case class MLLamaWrappers(
+      visionEmbeddingsModel: OpenvinoWrapper,
+      languageModel: OpenvinoWrapper,
+      reshapeModel: OpenvinoWrapper)
+  case class Qwen2VLWrappers(
+      languageModel: OpenvinoWrapper,
+      imageEmbedding: OpenvinoWrapper,
+      imageEmbeddingMerger: OpenvinoWrapper,
+      textEmbedding: OpenvinoWrapper,
+      rotaryEmbedding: OpenvinoWrapper,
+      patchReshapeModel: OpenvinoWrapper,
+      multimodalMergeModel: OpenvinoWrapper)
+  case class LLAVAWrappers(
+      languageModel: OpenvinoWrapper,
+      visionEmbeddingsModel: OpenvinoWrapper,
+      textEmbeddingsModel: OpenvinoWrapper,
+      mergeModel: OpenvinoWrapper)
+  case class Phi3VWrappers(
+      wte: OpenvinoWrapper,
+      reshape: OpenvinoWrapper,
+      languageModel: OpenvinoWrapper)
+  case class SmolVLMWrappers(
+      languageModel: OpenvinoWrapper,
+      imageEmbedModel: OpenvinoWrapper,
+      imageEncoderModel: OpenvinoWrapper,
+      imageConnectorModel: OpenvinoWrapper,
+      modelMergerModel: OpenvinoWrapper,
+      textEmbeddingsModel: OpenvinoWrapper,
+      lmHeadModel: OpenvinoWrapper)
+  case class PaliGemmaWrappers(
+      languageModel: OpenvinoWrapper,
+      imageEncoder: OpenvinoWrapper,
+      textEmbeddings: OpenvinoWrapper,
+      modelMerger: OpenvinoWrapper)
+  case class Gemma3Wrappers(
+      languageModel: OpenvinoWrapper,
+      imageEncoder: OpenvinoWrapper,
+      textEmbeddings: OpenvinoWrapper,
+      modelMerger: OpenvinoWrapper)
+  case class InternVLWrappers(
+      languageModel: OpenvinoWrapper,
+      imageEncoder: OpenvinoWrapper,
+      textEmbeddings: OpenvinoWrapper,
+      modelMerger: OpenvinoWrapper)
+  case class Florence2Wrappers(
+      encoderModel: OpenvinoWrapper,
+      decoderModel: OpenvinoWrapper,
+      textEmbeddingsModel: OpenvinoWrapper,
+      imageEmbedModel: OpenvinoWrapper,
+      modelMergerModel: OpenvinoWrapper)
+  case class E5VWrappers(
+      languageModel: OpenvinoWrapper,
+      visionEmbeddingsModel: OpenvinoWrapper,
+      textEmbeddingsModel: OpenvinoWrapper,
+      imagePackerModel: OpenvinoWrapper,
+      mergeModel: OpenvinoWrapper)
 }

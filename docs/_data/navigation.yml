@@ -36,6 +36,8 @@ sparknlp:
         url: /docs/en/quickstart
       - title: Install Spark NLP
         url: /docs/en/install
+      - title: Migrating to Spark 4
+        url: /docs/en/spark4_migration
       - title: Advanced Settings
         url: /docs/en/advanced_settings
       - title: Features
@@ -52,6 +54,8 @@ sparknlp:
         url: /docs/en/transformers
       - title: Training
         url: /docs/en/training
+      - title: Unstructured Data Extraction
+        url: /docs/en/unstructured_data_extraction
       - title: Spark NLP Display
         url: /docs/en/display
       - title: Experiment Tracking

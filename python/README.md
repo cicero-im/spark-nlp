@@ -5,8 +5,10 @@
         <img src="https://github.com/JohnSnowLabs/spark-nlp/workflows/build/badge.svg" /></a>
     <a href="https://github.com/JohnSnowLabs/spark-nlp/releases" alt="Current Release Version">
         <img src="https://img.shields.io/github/v/release/JohnSnowLabs/spark-nlp.svg?style=flat-square&logo=github" /></a>
-    <a href="https://search.maven.org/artifact/com.johnsnowlabs.nlp/spark-nlp_2.12" alt="Maven Central">
+    <a href="https://search.maven.org/artifact/com.johnsnowlabs.nlp/spark-nlp_2.12" alt="Maven Central Scala 2.12">
         <img src="https://maven-badges.herokuapp.com/maven-central/com.johnsnowlabs.nlp/spark-nlp_2.12/badge.svg" /></a>
+    <a href="https://search.maven.org/artifact/com.johnsnowlabs.nlp/spark-nlp_2.13" alt="Maven Central Scala 2.13">
+        <img src="https://maven-badges.herokuapp.com/maven-central/com.johnsnowlabs.nlp/spark-nlp_2.13/badge.svg" /></a>
     <a href="https://badge.fury.io/py/spark-nlp" alt="PyPI version">
         <img src="https://badge.fury.io/py/spark-nlp.svg" /></a>
     <a href="https://anaconda.org/JohnSnowLabs/spark-nlp" alt="Anaconda-Cloud">
@@ -19,7 +21,7 @@
 
 Spark NLP is a state-of-the-art Natural Language Processing library built on top of Apache Spark. It provides **simple**, **performant** & **accurate** NLP annotations for machine learning pipelines that **scale** easily in a distributed environment.
 
-Spark NLP comes with **83000+** pretrained **pipelines** and **models** in more than **200+** languages.
+Spark NLP comes with **100000+** pretrained **pipelines** and **models** in more than **200+** languages.
 It also offers tasks such as **Tokenization**, **Word Segmentation**, **Part-of-Speech Tagging**, Word and Sentence **Embeddings**, **Named Entity Recognition**, **Dependency Parsing**, **Spell Checking**, **Text Classification**, **Sentiment Analysis**, **Token Classification**, **Machine Translation** (+180 languages), **Summarization**, **Question Answering**, **Table Question Answering**, **Text Generation**, **Image Classification**, **Image to Text (captioning)**, **Automatic Speech Recognition**, **Zero-Shot Learning**, and many more [NLP tasks](#features).
 
 **Spark NLP** is the only open-source NLP library in **production** that offers state-of-the-art transformers such as **BERT**, **CamemBERT**, **ALBERT**, **ELECTRA**, **XLNet**, **DistilBERT**, **RoBERTa**, **DeBERTa**, **XLM-RoBERTa**, **Longformer**, **ELMO**, **Universal Sentence Encoder**, **Llama-2**, **M2M100**, **BART**, **Instructor**, **E5**, **Google T5**, **MarianMT**, **OpenAI GPT2**, **Vision Transformers (ViT)**, **OpenAI Whisper**, **Llama**, **Mistral**, **Phi**, **Qwen2**, and many more not only to **Python** and **R**, but also to **JVM** ecosystem (**Java**, **Scala**, and **Kotlin**) at **scale** by extending **Apache Spark** natively.
@@ -55,15 +57,22 @@ documentation and examples
 
 ## Quick Start
 
-This is a quick example of how to use Spark NLP pre-trained pipeline in Python and PySpark:
+This is a quick example of how to use a Spark NLP pre-trained pipeline in Python and PySpark:
 
 ```sh
 $ java -version
-# should be Java 8 or 11 (Oracle or OpenJDK)
-$ conda create -n sparknlp python=3.7 -y
+# Java 8 or 11 for Apache Spark 3.x, Java 17 for Apache Spark 4.x
+$ conda create -n sparknlp python=3.9 -y
 $ conda activate sparknlp
-# spark-nlp by default is based on pyspark 3.x
-$ pip install spark-nlp==5.5.1 pyspark==3.3.1
+
+# Apache Spark 3.x (Scala 2.12) -> spark-nlp_2.12
+$ pip install spark-nlp==7.0.2 pyspark==3.5.1
+
+# Apache Spark 4.0.0 (Scala 2.13) -> spark-nlp-spark400_2.13
+$ pip install spark-nlp==7.0.2 pyspark==4.0.0
+
+# Apache Spark 4.0.1 and later validated Spark 4 versions (Scala 2.13) -> spark-nlp_2.13
+$ pip install spark-nlp==7.0.2 pyspark==4.0.1
 ```
 
 In Python console or Jupyter `Python3` kernel:
@@ -110,10 +119,17 @@ For more examples, you can visit our dedicated [examples](https://github.com/Joh
 
 This is a cheatsheet for corresponding Spark NLP Maven package to Apache Spark / PySpark major version:
 
-| Apache Spark            | Spark NLP on CPU   | Spark NLP on GPU           | Spark NLP on AArch64 (linux)   | Spark NLP on Apple Silicon           |
-|-------------------------|--------------------|----------------------------|--------------------------------|--------------------------------------|
-| 3.0/3.1/3.2/3.3/3.4/3.5 | `spark-nlp`        | `spark-nlp-gpu`            | `spark-nlp-aarch64`            | `spark-nlp-silicon`                  |
-| Start Function          | `sparknlp.start()` | `sparknlp.start(gpu=True)` | `sparknlp.start(aarch64=True)` | `sparknlp.start(apple_silicon=True)` |
+| Apache Spark (Scala)              | Spark NLP on CPU     | Spark NLP on GPU            | Spark NLP on AArch64 (linux)    | Spark NLP on Apple Silicon           |
+|-----------------------------------|----------------------|-----------------------------|---------------------------------|--------------------------------------|
+| 3.0/3.1/3.2/3.3/3.4/3.5 (2.12)    | `spark-nlp`          | `spark-nlp-gpu`             | `spark-nlp-aarch64`             | `spark-nlp-silicon`                  |
+| 4.0.0 (2.13)                      | `spark-nlp-spark400` | `spark-nlp-gpu-spark400`    | `spark-nlp-aarch64-spark400`    | `spark-nlp-silicon-spark400`         |
+| 4.0.1/4.1.0/4.1.1/4.1.2 (2.13)    | `spark-nlp`          | `spark-nlp-gpu`             | `spark-nlp-aarch64`             | `spark-nlp-silicon`                  |
+| Start Function                    | `sparknlp.start()`   | `sparknlp.start(gpu=True)`  | `sparknlp.start(aarch64=True)`  | `sparknlp.start(apple_silicon=True)` |
+
+Append the Scala binary version to the artifact name for the Maven coordinate — for example
+`spark-nlp_2.12` on Apache Spark 3.x, `spark-nlp-spark400_2.13` on Apache Spark 4.0.0, and
+`spark-nlp_2.13` on Apache Spark 4.0.1 and later validated Spark 4 versions. See the
+[install documentation](https://sparknlp.org/docs/en/install) for the full artifact table.
 
 NOTE: `M1/M2` and `AArch64` are under `experimental` support. Access and support to these architectures are limited by the
 community and we had to build most of the dependencies by ourselves to make them compatible. We support these two
@@ -129,10 +145,24 @@ For a quick example of using pipelines and models take a look at our official [d
 
 ### Apache Spark Support
 
-Spark NLP *5.5.1* has been built on top of Apache Spark 3.4 while fully supports Apache Spark 3.0.x, 3.1.x, 3.2.x, 3.3.x, 3.4.x, and 3.5.x
+Spark NLP *7.0.2* supports **both** Apache Spark 3.x (Scala 2.12) and the validated Apache Spark 4 versions
+(Scala 2.13). Apache Spark 4.0.0 ships a separate artifact because of a binary-incompatible `Param` change,
+so there are three artifact lanes:
+
+| Apache Spark runtime                    | Scala | Maven artifact              |
+|-----------------------------------------|-------|-----------------------------|
+| 3.0.x - 3.5.x                           | 2.12  | `spark-nlp_2.12`            |
+| 4.0.0                                   | 2.13  | `spark-nlp-spark400_2.13`   |
+| 4.0.1, 4.1.0, 4.1.1, 4.1.2              | 2.13  | `spark-nlp_2.13`            |
+
+Choose the artifact that matches your Spark distribution.
+
+**Apache Spark 3.x (Scala 2.12)**
 
 | Spark NLP | Apache Spark 3.5.x | Apache Spark 3.4.x | Apache Spark 3.3.x | Apache Spark 3.2.x | Apache Spark 3.1.x | Apache Spark 3.0.x | Apache Spark 2.4.x | Apache Spark 2.3.x |
 |-----------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|
+| 7.0.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
+| 6.x.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
 | 5.5.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
 | 5.4.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
 | 5.3.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
@@ -140,12 +170,22 @@ Spark NLP *5.5.1* has been built on top of Apache Spark 3.4 while fully supports
 | 5.1.x     | Partially          | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
 | 5.0.x     | YES                | YES                | YES                | YES                | YES                | YES                | NO                 | NO                 |
 
+**Apache Spark 4 (Scala 2.13)**
+
+| Spark NLP | Apache Spark 4.0.0 (`spark400` artifact) | Apache Spark 4.0.1 / 4.1.0 / 4.1.1 / 4.1.2 (default `_2.13` artifact) |
+|-----------|------------------------------------------|-----------------------------------------------------------------------|
+| 7.0.x     | YES                                      | YES                                                                   |
+
 Find out more about `Spark NLP` versions from our [release notes](https://github.com/JohnSnowLabs/spark-nlp/releases).
 
 ### Scala and Python Support
 
+**Apache Spark 3.x (Scala 2.12)**
+
 | Spark NLP | Python 3.6 | Python 3.7 | Python 3.8 | Python 3.9 | Python 3.10| Scala 2.11 | Scala 2.12 |
 |-----------|------------|------------|------------|------------|------------|------------|------------|
+| 7.0.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
+| 6.0.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
 | 5.5.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
 | 5.4.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
 | 5.3.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
@@ -153,11 +193,17 @@ Find out more about `Spark NLP` versions from our [release notes](https://github
 | 5.1.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
 | 5.0.x     | NO         | YES        | YES        | YES        | YES        | NO         | YES        |
 
-Find out more about 4.x `SparkNLP` versions in our official [documentation](https://sparknlp.org/docs/en/install#apache-spark-support)
+**Apache Spark 4.x (Scala 2.13)**
+
+| Spark NLP | Python 3.9 | Python 3.10 | Python 3.11 | Python 3.12 | Scala 2.13 |
+|-----------|------------|-------------|-------------|-------------|------------|
+| 7.0.x     | YES        | YES         | YES         | YES         | YES        |
+
+Find out more about `SparkNLP` versions in our official [documentation](https://sparknlp.org/docs/en/install#apache-spark-support)
 
 ### Databricks Support
 
-Spark NLP 5.5.1 has been tested and is compatible with the following runtimes:
+Spark NLP is compatible with the following runtimes:
 
 | **CPU**            | **GPU**            |
 |--------------------|--------------------|
@@ -165,30 +211,46 @@ Spark NLP 5.5.1 has been tested and is compatible with the following runtimes:
 | 14.2 / 14.2 ML     | 14.2 ML & GPU      |
 | 14.3 / 14.3 ML     | 14.3 ML & GPU      |
 | 15.0 / 15.0 ML     | 15.0 ML & GPU      |
-| 15.1 / 15.0 ML     | 15.1 ML & GPU      |
-| 15.2 / 15.0 ML     | 15.2 ML & GPU      |
-| 15.3 / 15.0 ML     | 15.3 ML & GPU      |
-| 15.4 / 15.0 ML     | 15.4 ML & GPU      |
+| 15.1 / 15.1 ML     | 15.1 ML & GPU      |
+| 15.2 / 15.2 ML     | 15.2 ML & GPU      |
+| 15.3 / 15.3 ML     | 15.3 ML & GPU      |
+| 15.4 / 15.4 ML     | 15.4 ML & GPU      |
+| 16.4 / 16.4 ML     | 16.4 ML & GPU      |
 
 We are compatible with older runtimes. For a full list check databricks support in our official [documentation](https://sparknlp.org/docs/en/install#databricks-support)
 
 ### EMR Support
 
-Spark NLP 5.5.1 has been tested and is compatible with the following EMR releases:
+Spark NLP is compatible with the following Amazon EMR 6.x and 7.x releases:
 
 | **EMR Release**    |
 |--------------------|
 | emr-6.13.0         |
 | emr-6.14.0         |
 | emr-6.15.0         |
-| emr-7.0.0          |
+| emr-7.0.2          |
 | emr-7.1.0          |
 | emr-7.2.0          |
+| emr-7.3.0          |
+| emr-7.4.0          |
+| emr-7.5.0          |
+| emr-7.6.0          |
+| emr-7.7.0          |
+| emr-7.8.0          |
+
+Spark NLP includes a Spark 4 / Scala 2.13 lane. The EMR Serverless setup is compatible with the following Amazon EMR 8 release:
+
+| **EMR release** | **Spark** | **Scala** | **Java** | **Spark NLP artifact** |
+|-----------------|-----------|-----------|----------|------------------------|
+| `emr-spark-8.0.0` | `4.0.2-amzn-0` | `2.13` | `17` | `spark-nlp_2.13` |
+
+`emr-spark-8.0.0` is a separate Spark-focused release label, not `emr-8.0.0`. Create a separate EMR Serverless application for this lane; an existing EMR 7.x application remains on Spark 3 / Scala 2.12.
 
 We are compatible with older EMR releases. For a full list check EMR support in our official [documentation](https://sparknlp.org/docs/en/install#emr-support)
 
 Full list of [Amazon EMR 6.x releases](https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-release-6x.html)
 Full list of [Amazon EMR 7.x releases](https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-release-7x.html)
+[Amazon EMR Spark 8.0.0 release details](https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark800-release.html)
 
 NOTE: The EMR 6.1.0 and 6.1.1 are not supported.
 
@@ -200,12 +262,14 @@ To install spark-nlp packages through command line follow [these instructions](h
 
 ### Scala
 
-Spark NLP supports Scala 2.12.15 if you are using Apache Spark 3.0.x, 3.1.x, 3.2.x, 3.3.x, and 3.4.x versions. Our packages are
+Spark NLP 7.0.2 supports Scala 2.12 with Apache Spark 3.0.x, 3.1.x, 3.2.x, 3.3.x, 3.4.x, and 3.5.x, and Scala 2.13
+with Apache Spark 4.0.0 (`spark-nlp-spark400_2.13`) and Apache Spark 4.0.1, 4.1.0, 4.1.1, and 4.1.2
+(`spark-nlp_2.13`). Our packages are
 deployed to Maven central. To add any of our packages as a dependency in your application you can follow [these instructions](https://sparknlp.org/docs/en/install#scala-and-java)
 from our official documentation.
 
 If you are interested, there is a simple SBT project for Spark NLP to guide you on how to use it in your
-projects [Spark NLP SBT S5.5.1r](https://github.com/maziyarpanahi/spark-nlp-starter)
+projects [Spark NLP Starter](https://github.com/maziyarpanahi/spark-nlp-starter)
 
 ### Python
 
@@ -214,7 +278,7 @@ Check all available installations for Python in our official [documentation](htt
 
 ### Compiled JARs
 
-To compile the jars from source follow [these instructions](https://sparknlp.org/docs/en/compiled#jars) from our official documenation
+To compile the jars from source follow [these instructions](https://sparknlp.org/docs/en/compiled#jars) from our official documentation
 
 ## Platform-Specific Instructions
 
@@ -228,13 +292,14 @@ For detailed instructions on how to use Spark NLP on supported platforms, please
 | [Kaggle Kernel](https://sparknlp.org/docs/en/install#kaggle-kernel)        | Python                |
 | [Databricks Cluster](https://sparknlp.org/docs/en/install#databricks-cluster)    | Scala, Python         |
 | [EMR Cluster](https://sparknlp.org/docs/en/install#emr-cluster)           | Scala, Python         |
+| [EMR Serverless](https://sparknlp.org/docs/en/install#emr-serverless)     | Python                |
 | [GCP Dataproc Cluster](https://sparknlp.org/docs/en/install#gcp-dataproc) | Scala, Python         |
 
 ### Offline
 
 Spark NLP library and all the pre-trained models/pipelines can be used entirely offline with no access to the Internet.
 Please check [these instructions](https://sparknlp.org/docs/en/install#s3-integration) from our official documentation
-to use Spark NLP offline
+to use Spark NLP offline.
 
 ## Advanced Settings
 
@@ -250,14 +315,14 @@ In Spark NLP we can define S3 locations to:
 
 Please check [these instructions](https://sparknlp.org/docs/en/install#s3-integration) from our official documentation.
 
-## Document5.5.1
+## Documentation
 
 ### Examples
 
 Need more **examples**? Check out our dedicated [Spark NLP Examples](https://github.com/JohnSnowLabs/spark-nlp/tree/master/examples)
 repository to showcase all Spark NLP use cases!
 
-Also, don't forget to check [Spark NLP in Action](https://sparknlp.org/demo) built by Streamlit.
+Also, don't forget to check [Spark NLP in Action](https://sparknlp.org/demos) built by Streamlit.
 
 #### All examples: [spark-nlp/examples](https://github.com/JohnSnowLabs/spark-nlp/tree/master/examples)
 
@@ -283,7 +348,7 @@ the Spark NLP library:
     keywords = {Spark, Natural language processing, Deep learning, Tensorflow, Cluster},
     abstract = {Spark NLP is a Natural Language Processing (NLP) library built on top of Apache Spark ML. It provides simple, performant & accurate NLP annotations for machine learning pipelines that can scale easily in a distributed environment. Spark NLP comes with 1100+ pretrained pipelines and models in more than 192+ languages. It supports nearly all the NLP tasks and modules that can be used seamlessly in a cluster. Downloaded more than 2.7 million times and experiencing 9x growth since January 2020, Spark NLP is used by 54% of healthcare organizations as the world’s most widely used NLP library in the enterprise.}
     }
-}5.5.1
+}
 ```
 
 ## Community support

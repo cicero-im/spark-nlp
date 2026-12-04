@@ -18,13 +18,14 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 
 import com.johnsnowlabs.ml.ai.DistilBertClassification
 import com.johnsnowlabs.ml.onnx.{OnnxWrapper, ReadOnnxModel, WriteOnnxModel}
+import com.johnsnowlabs.ml.openvino.{OpenvinoWrapper, ReadOpenvinoModel, WriteOpenvinoModel}
 import com.johnsnowlabs.ml.tensorflow._
 import com.johnsnowlabs.ml.util.LoadExternalModel.{
   loadTextAsset,
   modelSanityCheck,
   notSupportedEngineError
 }
-import com.johnsnowlabs.ml.util.{ONNX, TensorFlow}
+import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp._
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.serialization.MapFeature
@@ -126,6 +127,7 @@ class DistilBertForZeroShotClassification(override val uid: String)
     with HasBatchedAnnotate[DistilBertForZeroShotClassification]
     with WriteTensorflowModel
     with WriteOnnxModel
+    with WriteOpenvinoModel
     with HasCaseSensitiveProperties
     with HasClassifierActivationProperties
     with HasEngine
@@ -268,13 +270,15 @@ class DistilBertForZeroShotClassification(override val uid: String)
   def setModelIfNotSet(
       spark: SparkSession,
       tensorflowWrapper: Option[TensorflowWrapper],
-      onnxWrapper: Option[OnnxWrapper]): DistilBertForZeroShotClassification = {
+      onnxWrapper: Option[OnnxWrapper],
+      openvinoWrapper: Option[OpenvinoWrapper]): DistilBertForZeroShotClassification = {
     if (_model.isEmpty) {
       _model = Some(
         spark.sparkContext.broadcast(
           new DistilBertClassification(
             tensorflowWrapper,
             onnxWrapper,
+            openvinoWrapper,
             sentenceStartTokenId,
             sentenceEndTokenId,
             configProtoBytes = getConfigProtoBytes,
@@ -313,28 +317,23 @@ class DistilBertForZeroShotClassification(override val uid: String)
     *   relationship
     */
   override def batchAnnotate(batchedAnnotations: Seq[Array[Annotation]]): Seq[Seq[Annotation]] = {
-    batchedAnnotations.map(annotations => {
-      val sentences = SentenceSplit.unpack(annotations).toArray
-      val tokenizedSentences = TokenizedWithSentence.unpack(annotations).toArray
+    val rowsOfSentences: Seq[Seq[Sentence]] =
+      batchedAnnotations.map(annotations => SentenceSplit.unpack(annotations))
+    val rowsOfTokenizedSentences: Seq[Seq[TokenizedSentence]] =
+      batchedAnnotations.map(annotations => TokenizedWithSentence.unpack(annotations))
 
-      if (tokenizedSentences.nonEmpty) {
-        getModelIfNotSet.predictSequenceWithZeroShot(
-          tokenizedSentences,
-          sentences,
-          $(candidateLabels),
-          $(entailmentIdParam),
-          $(contradictionIdParam),
-          $(batchSize),
-          $(maxSentenceLength),
-          $(caseSensitive),
-          $(coalesceSentences),
-          $$(labels),
-          getActivation)
-
-      } else {
-        Seq.empty[Annotation]
-      }
-    })
+    getModelIfNotSet.predictSequenceWithZeroShotGrouped(
+      rowsOfTokenizedSentences,
+      rowsOfSentences,
+      $(candidateLabels),
+      $(entailmentIdParam),
+      $(contradictionIdParam),
+      $(batchSize),
+      $(maxSentenceLength),
+      $(caseSensitive),
+      $(coalesceSentences),
+      $$(labels),
+      getActivation)
   }
 
   override def onWrite(path: String, spark: SparkSession): Unit = {
@@ -356,6 +355,15 @@ class DistilBertForZeroShotClassification(override val uid: String)
           getModelIfNotSet.onnxWrapper.get,
           "_distilbert_classification",
           DistilBertForZeroShotClassification.onnxFile)
+
+      case Openvino.name =>
+        writeOpenvinoModel(
+          path,
+          spark,
+          getModelIfNotSet.openvinoWrapper.get,
+          "openvino_model.xml",
+          DistilBertForSequenceClassification.openvinoFile)
+
     }
   }
 
@@ -383,11 +391,15 @@ trait ReadablePretrainedDistilBertForZeroShotModel
     super.pretrained(name, lang, remoteLoc)
 }
 
-trait ReadDistilBertForZeroShotDLModel extends ReadTensorflowModel with ReadOnnxModel {
+trait ReadDistilBertForZeroShotDLModel
+    extends ReadTensorflowModel
+    with ReadOnnxModel
+    with ReadOpenvinoModel {
   this: ParamsAndFeaturesReadable[DistilBertForZeroShotClassification] =>
 
   override val tfFile: String = "distilbert_classification_tensorflow"
   override val onnxFile: String = "distilbert_classification_onnx"
+  override val openvinoFile: String = "distilbert_classification_openvino"
 
   def readModel(
       instance: DistilBertForZeroShotClassification,
@@ -397,10 +409,15 @@ trait ReadDistilBertForZeroShotDLModel extends ReadTensorflowModel with ReadOnnx
     instance.getEngine match {
       case TensorFlow.name =>
         val tfWrapper = readTensorflowModel(path, spark, "_distilbert_classification_tf")
-        instance.setModelIfNotSet(spark, Some(tfWrapper), None)
+        instance.setModelIfNotSet(spark, Some(tfWrapper), None, None)
       case ONNX.name =>
         val onnxWrapper = readOnnxModel(path, spark, "_distilbert_classification_onnx")
-        instance.setModelIfNotSet(spark, None, Some(onnxWrapper))
+        instance.setModelIfNotSet(spark, None, Some(onnxWrapper), None)
+
+      case Openvino.name =>
+        val openvinoWrapper =
+          readOpenvinoModel(path, spark, "_distilbert_classification_openvino")
+        instance.setModelIfNotSet(spark, None, None, Some(openvinoWrapper))
     }
   }
 
@@ -458,12 +475,23 @@ trait ReadDistilBertForZeroShotDLModel extends ReadTensorflowModel with ReadOnnx
           */
         annotatorModel
           .setSignatures(_signatures)
-          .setModelIfNotSet(spark, Some(tfWrapper), None)
+          .setModelIfNotSet(spark, Some(tfWrapper), None, None)
       case ONNX.name =>
         val onnxWrapper =
           OnnxWrapper.read(spark, localModelPath, zipped = false, useBundle = true)
         annotatorModel
-          .setModelIfNotSet(spark, None, Some(onnxWrapper))
+          .setModelIfNotSet(spark, None, Some(onnxWrapper), None)
+
+      case Openvino.name =>
+        val ovWrapper: OpenvinoWrapper =
+          OpenvinoWrapper.read(
+            spark,
+            localModelPath,
+            zipped = false,
+            useBundle = true,
+            detectedEngine = detectedEngine)
+        annotatorModel
+          .setModelIfNotSet(spark, None, None, Some(ovWrapper))
 
       case _ =>
         throw new Exception(notSupportedEngineError)

@@ -18,7 +18,8 @@ package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.OnnxTensor
 import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
-import com.johnsnowlabs.ml.util.{ONNX, TensorFlow}
+import com.johnsnowlabs.ml.openvino.OpenvinoWrapper
+import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.ml.tensorflow.sign.{ModelSignatureConstants, ModelSignatureManager}
 import com.johnsnowlabs.ml.tensorflow.{TensorResources, TensorflowWrapper}
 import com.johnsnowlabs.nlp._
@@ -28,9 +29,34 @@ import com.johnsnowlabs.nlp.annotators.cv.util.transform.ImageResizeUtils
 
 import scala.collection.JavaConverters._
 
+private[johnsnowlabs] object ViTClassifier {
+
+  /** Metadata for the 10 highest-scoring classes, keyed by their real label.
+    *
+    * `tags` is the model's full label vocabulary (label -> class index) -- it carries no
+    * relationship to any particular prediction's scores. Taking `tags.take(10)` (as this used to)
+    * grabs whichever 10 entries a Scala `Map`'s hash-based iteration order happens to yield: the
+    * same fixed, arbitrary 10 classes for every input, unrelated to which classes actually scored
+    * highest. For a classifier with more than 10 classes (e.g. any real ImageNet model) that
+    * silently made the reported top score/label almost never the model's real top prediction.
+    */
+  def topScoresMetadata(
+      scores: Array[Float],
+      tags: Map[String, BigInt]): Array[(String, String)] = {
+    val indexToLabel = tags.map { case (label, idx) => idx.toInt -> label }
+    scores.zipWithIndex
+      .sortBy { case (score, _) => -score }
+      .take(10)
+      .flatMap { case (score, idx) =>
+        indexToLabel.get(idx).map(label => label -> score.toString)
+      }
+  }
+}
+
 private[johnsnowlabs] class ViTClassifier(
     val tensorflowWrapper: Option[TensorflowWrapper],
     val onnxWrapper: Option[OnnxWrapper],
+    val openvinoWrapper: Option[OpenvinoWrapper],
     configProtoBytes: Option[Array[Byte]] = None,
     tags: Map[String, BigInt],
     preprocessor: Preprocessor,
@@ -42,6 +68,7 @@ private[johnsnowlabs] class ViTClassifier(
   val detectedEngine: String =
     if (tensorflowWrapper.isDefined) TensorFlow.name
     else if (onnxWrapper.isDefined) ONNX.name
+    else if (openvinoWrapper.isDefined) Openvino.name
     else TensorFlow.name
   private val onnxSessionOptions: Map[String, String] = new OnnxSession().getSessionOptions
 
@@ -84,7 +111,19 @@ private[johnsnowlabs] class ViTClassifier(
     rawScores
   }
 
-  def getRowScoresWithOnnx(batch: Array[Array[Array[Array[Float]]]]): Array[Float] = {
+  def getRawScoresWithOv(batch: Array[Array[Array[Array[Float]]]]): Array[Float] = {
+    val pixelValuesTensor = new org.intel.openvino.Tensor(
+      Array(batch.length, batch.head.length, batch.head.head.length, batch.head.head.head.length),
+      batch.flatten.flatten.flatten)
+    val inferRequest = openvinoWrapper.get.getCompiledModel().create_infer_request()
+    inferRequest.set_tensor("pixel_values", pixelValuesTensor)
+    inferRequest.infer()
+
+    val result = inferRequest.get_tensor("logits")
+    result.data()
+  }
+
+  def getRawScoresWithOnnx(batch: Array[Array[Array[Array[Float]]]]): Array[Float] = {
     val (runner, env) = onnxWrapper.get.getSession(onnxSessionOptions)
     val imageTensors = OnnxTensor.createTensor(env, batch)
     val inputs =
@@ -109,7 +148,8 @@ private[johnsnowlabs] class ViTClassifier(
 
     val batchLength = batch.length
     val rawScores = detectedEngine match {
-      case ONNX.name => getRowScoresWithOnnx(batch)
+      case ONNX.name => getRawScoresWithOnnx(batch)
+      case Openvino.name => getRawScoresWithOv(batch)
       case _ => getRawScoresWithTF(batch)
     }
     val dim = rawScores.length / batchLength
@@ -164,8 +204,7 @@ private[johnsnowlabs] class ViTClassifier(
                   ) // TODO: We shouldn't compare unrelated types: BigInt and String
                   .map(_._1)
                   .getOrElse("NA"))
-          val meta = score.zipWithIndex.flatMap(x =>
-            Map(tags.take(10).find(_._2 == x._2).map(_._1).toString -> x._1.toString))
+          val meta = ViTClassifier.topScoresMetadata(score, tags)
 
           val imageMeta = Map(
             "height" -> image.height.toString,

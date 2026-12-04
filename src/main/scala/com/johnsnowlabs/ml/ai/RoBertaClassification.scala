@@ -17,16 +17,19 @@
 package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.OnnxTensor
+import com.johnsnowlabs.ml.ai.util.PrepareEmbeddings
 import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
+import com.johnsnowlabs.ml.openvino.OpenvinoWrapper
 import com.johnsnowlabs.ml.tensorflow.sign.{ModelSignatureConstants, ModelSignatureManager}
 import com.johnsnowlabs.ml.tensorflow.{TensorResources, TensorflowWrapper}
-import com.johnsnowlabs.ml.util.{ONNX, TensorFlow}
+import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.annotators.tokenizer.bpe.BpeTokenizer
 import com.johnsnowlabs.nlp.annotators.tokenizer.wordpiece.{BasicTokenizer, WordpieceEncoder}
 import com.johnsnowlabs.nlp.{ActivationFunction, Annotation, AnnotatorType}
 import org.tensorflow.ndarray.buffer.IntDataBuffer
 import org.slf4j.{Logger, LoggerFactory}
+import spire.math.interval.Open
 
 import scala.collection.JavaConverters._
 
@@ -46,6 +49,7 @@ import scala.collection.JavaConverters._
 private[johnsnowlabs] class RoBertaClassification(
     val tensorflowWrapper: Option[TensorflowWrapper],
     val onnxWrapper: Option[OnnxWrapper],
+    val openvinoWrapper: Option[OpenvinoWrapper],
     val sentenceStartTokenId: Int,
     val sentenceEndTokenId: Int,
     val sentencePadTokenId: Int,
@@ -63,6 +67,7 @@ private[johnsnowlabs] class RoBertaClassification(
     signatures.getOrElse(ModelSignatureManager.apply())
   val detectedEngine: String =
     if (tensorflowWrapper.isDefined) TensorFlow.name
+    else if (openvinoWrapper.isDefined) Openvino.name
     else if (onnxWrapper.isDefined) ONNX.name
     else TensorFlow.name
   private val onnxSessionOptions: Map[String, String] = new OnnxSession().getSessionOptions
@@ -144,6 +149,7 @@ private[johnsnowlabs] class RoBertaClassification(
 
     val rawScores = detectedEngine match {
       case ONNX.name => getRawScoresWithOnnx(batch)
+      case Openvino.name => getRawScoresWithOv(batch)
       case _ => getRawScoresWithTF(batch, maxSentenceLength)
     }
 
@@ -263,7 +269,8 @@ private[johnsnowlabs] class RoBertaClassification(
 
     val rawScores = detectedEngine match {
       case ONNX.name => getRawScoresWithOnnx(batch)
-      case _ => getRawScoresWithTF(batch, maxSentenceLength)
+      case Openvino.name => getRawScoresWithOv(batch)
+      case TensorFlow.name => getRawScoresWithTF(batch, maxSentenceLength)
     }
 
     val dim = rawScores.length / batchLength
@@ -279,6 +286,67 @@ private[johnsnowlabs] class RoBertaClassification(
         .toArray
 
     batchScores
+  }
+
+  private def getRawScoresWithOv(batch: Seq[Array[Int]]): Array[Float] = {
+
+    val maxSentenceLength = batch.map(_.length).max
+    val batchLength = batch.length
+    val shape = Array(batchLength, maxSentenceLength)
+    val (tokenTensors, maskTensors) =
+      PrepareEmbeddings.prepareOvLongBatchTensors(batch, maxSentenceLength, batchLength)
+
+    val inferRequest = openvinoWrapper.get.getCompiledModel().create_infer_request()
+    inferRequest.set_tensor("input_ids", tokenTensors)
+    inferRequest.set_tensor("attention_mask", maskTensors)
+
+    inferRequest.infer()
+
+    try {
+      try {
+        inferRequest
+          .get_tensor("logits")
+          .data()
+      }
+    } catch {
+      case e: Exception =>
+        // Log the exception as a warning
+        logger.warn("Exception in getRawScoresWithOv", e)
+        // Rethrow the exception to propagate it further
+        throw e
+    }
+
+  }
+
+  def computeZeroShotLogitsWithOv(
+      batch: Seq[Array[Int]],
+      maxSentenceLength: Int): Array[Float] = {
+
+    val batchLength = batch.length
+    val shape = Array(batchLength, maxSentenceLength)
+    val (tokenTensors, maskTensors) =
+      PrepareEmbeddings.prepareOvLongBatchTensors(batch, maxSentenceLength, batchLength)
+
+    val inferRequest = openvinoWrapper.get.getCompiledModel().create_infer_request()
+    inferRequest.set_tensor("input_ids", tokenTensors)
+    inferRequest.set_tensor("attention_mask", maskTensors)
+
+    inferRequest.infer()
+
+    try {
+      try {
+        inferRequest
+          .get_tensor("logits")
+          .data()
+      }
+    } catch {
+      case e: Exception =>
+        // Log the exception as a warning
+        logger.warn("Exception in computeZeroShotLogitsWithOv", e)
+        // Rethrow the exception to propagate it further
+        throw e
+
+    }
   }
 
   def computeZeroShotLogitsWithONNX(
@@ -327,7 +395,8 @@ private[johnsnowlabs] class RoBertaClassification(
 
     val rawScores = detectedEngine match {
       case ONNX.name => computeZeroShotLogitsWithONNX(paddedBatch, maxSentenceLength)
-      case _ => computeZeroShotLogitsWithTF(paddedBatch, maxSentenceLength)
+      case Openvino.name => computeZeroShotLogitsWithOv(paddedBatch, maxSentenceLength)
+      case TensorFlow.name => computeZeroShotLogitsWithTF(paddedBatch, maxSentenceLength)
     }
 
     val dim = rawScores.length / batchLength
@@ -394,7 +463,8 @@ private[johnsnowlabs] class RoBertaClassification(
     val maxSentenceLength = batch.map(encodedSentence => encodedSentence.length).max
     val (startLogits, endLogits) = detectedEngine match {
       case ONNX.name => computeLogitsWithOnnx(batch)
-      case _ => computeLogitsWithTF(batch, maxSentenceLength)
+      case Openvino.name => computeLogitsWithOv(batch)
+      case TensorFlow.name => computeLogitsWithTF(batch, maxSentenceLength)
     }
 
     val endDim = endLogits.length / batchLength
@@ -406,6 +476,89 @@ private[johnsnowlabs] class RoBertaClassification(
       startLogits.grouped(startDim).map(scores => calculateSoftmax(scores)).toArray
 
     (startScores, endScores)
+  }
+
+  override def tagSpanMultipleChoice(batch: Seq[Array[Int]]): Array[Float] = {
+    val logits = detectedEngine match {
+      case ONNX.name => computeLogitsMultipleChoiceWithOnnx(batch)
+      case Openvino.name => computeLogitsMultipleChoiceWithOv(batch)
+    }
+
+    calculateSoftmax(logits)
+  }
+
+  private def computeLogitsMultipleChoiceWithOnnx(batch: Seq[Array[Int]]): Array[Float] = {
+    val sequenceLength = batch.head.length
+    val inputIds = Array(batch.map(x => x.map(_.toLong)).toArray)
+    val attentionMask = Array(
+      batch.map(sentence => sentence.map(x => if (x == 0L) 0L else 1L)).toArray)
+
+    val (ortSession, ortEnv) = onnxWrapper.get.getSession(onnxSessionOptions)
+    val tokenTensors = OnnxTensor.createTensor(ortEnv, inputIds)
+    val maskTensors = OnnxTensor.createTensor(ortEnv, attentionMask)
+
+    val inputs =
+      Map("input_ids" -> tokenTensors, "attention_mask" -> maskTensors).asJava
+
+    try {
+      val output = ortSession.run(inputs)
+      try {
+
+        val logits = output
+          .get("logits")
+          .get()
+          .asInstanceOf[OnnxTensor]
+          .getFloatBuffer
+          .array()
+
+        tokenTensors.close()
+        maskTensors.close()
+
+        logits
+      } finally if (output != null) output.close()
+    } catch {
+      case e: Exception =>
+        // Log the exception as a warning
+        println("Exception in computeLogitsMultipleChoiceWithOnnx: ", e)
+        // Rethrow the exception to propagate it further
+        throw e
+    }
+  }
+
+  private def computeLogitsMultipleChoiceWithOv(batch: Seq[Array[Int]]): Array[Float] = {
+    val (numChoices, sequenceLength) = (batch.length, batch.head.length)
+    // batch_size, num_choices, sequence_length
+    val shape = Some(Array(1, numChoices, sequenceLength))
+    val (tokenTensors, maskTensors, _) =
+      PrepareEmbeddings.prepareOvLongBatchTensorsWithSegment(
+        batch,
+        sequenceLength,
+        numChoices,
+        sentencePadTokenId,
+        shape)
+
+    val compiledModel = openvinoWrapper.get.getCompiledModel()
+    val inferRequest = compiledModel.create_infer_request()
+    inferRequest.set_tensor("input_ids", tokenTensors)
+    inferRequest.set_tensor("attention_mask", maskTensors)
+
+    inferRequest.infer()
+
+    try {
+      try {
+        val logits = inferRequest
+          .get_output_tensor()
+          .data()
+
+        logits
+      }
+    } catch {
+      case e: Exception =>
+        // Log the exception as a warning
+        logger.warn("Exception in computeLogitsMultipleChoiceWithOv", e)
+        // Rethrow the exception to propagate it further
+        throw e
+    }
   }
 
   private def computeLogitsWithTF(
@@ -463,6 +616,42 @@ private[johnsnowlabs] class RoBertaClassification(
     (startLogits, endLogits)
   }
 
+  private def computeLogitsWithOv(batch: Seq[Array[Int]]): (Array[Float], Array[Float]) = {
+
+    val batchLength = batch.length
+    val maxSentenceLength = batch.map(_.length).max
+    val (tokenTensors, maskTensors) =
+      PrepareEmbeddings.prepareOvLongBatchTensors(
+        batch,
+        maxSentenceLength,
+        batchLength,
+        sentencePadTokenId = sentencePadTokenId)
+
+    val inferRequest = openvinoWrapper.get.getCompiledModel().create_infer_request()
+    inferRequest.set_tensor("input_ids", tokenTensors)
+    inferRequest.set_tensor("attention_mask", maskTensors)
+
+    inferRequest.infer()
+
+    try {
+      try {
+        val startLogits = inferRequest
+          .get_tensor("start_logits")
+          .data()
+        val endLogits = inferRequest
+          .get_tensor("end_logits")
+          .data()
+
+        (startLogits, endLogits)
+      }
+    } catch {
+      case e: Exception =>
+        // Log the exception as a warning
+        logger.warn("Exception in computeLogitsWithOv", e)
+        // Rethrow the exception to propagate it further
+        throw e
+    }
+  }
   private def computeLogitsWithOnnx(batch: Seq[Array[Int]]): (Array[Float], Array[Float]) = {
     // [nb of encoded sentences , maxSentenceLength]
     val (runner, env) = onnxWrapper.get.getSession(onnxSessionOptions)
@@ -470,7 +659,9 @@ private[johnsnowlabs] class RoBertaClassification(
     val tokenTensors =
       OnnxTensor.createTensor(env, batch.map(x => x.map(x => x.toLong)).toArray)
     val maskTensors =
-      OnnxTensor.createTensor(env, batch.map(sentence => Array.fill(sentence.length)(1L)).toArray)
+      OnnxTensor.createTensor(
+        env,
+        batch.map(sentence => sentence.map(x => if (x == sentencePadTokenId) 0L else 1L)).toArray)
 
     val inputs =
       Map("input_ids" -> tokenTensors, "attention_mask" -> maskTensors).asJava
@@ -559,10 +750,17 @@ private[johnsnowlabs] class RoBertaClassification(
       startLogits: Array[Float],
       endLogits: Array[Float],
       questionLength: Int,
-      contextLength: Int): (Array[Float], Array[Float]) = {
+      contextLength: Int,
+      validLength: Int): (Array[Float], Array[Float]) = {
 
     /** Sets log-logits to (almost) 0 for question and padding tokens so they can't contribute to
       * the final softmax score.
+      *
+      * `validLength` is this example's own unpadded length. When a batch mixes lengths, `scores`
+      * is as wide as the batch's longest example, so the trailing slots are padding belonging to
+      * no example - the real end-of-sequence sits at `validLength - 1`, not at `scores.length -
+      * 1`. Deriving both from `validLength` keeps the mask (and therefore the renormalised
+      * softmax below) identical to what an unbatched, unpadded call would produce.
       *
       * @param scores
       *   Logits of the combined sequences
@@ -571,12 +769,12 @@ private[johnsnowlabs] class RoBertaClassification(
       */
     def maskUndesiredTokens(scores: Array[Float]): Array[Float] = {
       val numSpecialTokens = 4 // 4 added special tokens in encoded sequence (1 bos, 2 eos, 1 eos)
-      val totalLength = scores.length
       scores.zipWithIndex.map { case (score, i) =>
         val inQuestionTokens = i > 0 && i < questionLength + numSpecialTokens
-        val isEosToken = i == totalLength - 1
+        val isEosToken = i == validLength - 1
+        val isPadding = i >= validLength
 
-        if (inQuestionTokens || isEosToken) -10000.0f
+        if (inQuestionTokens || isEosToken || isPadding) -10000.0f
         else score
       }
     }
@@ -608,7 +806,12 @@ private[johnsnowlabs] class RoBertaClassification(
       encodeSequence(wordPieceTokenizedQuestion, wordPieceTokenizedContext, maxSentenceLength)
     val (rawStartLogits, rawEndLogits) = tagSpan(encodedInput)
     val (startScores, endScores) =
-      processLogits(rawStartLogits.head, rawEndLogits.head, questionLength, contextLength)
+      processLogits(
+        rawStartLogits.head,
+        rawEndLogits.head,
+        questionLength,
+        contextLength,
+        validLength = rawStartLogits.head.length)
 
     // Drop BOS token from valid results
     val startIndex = startScores.zipWithIndex.drop(1).maxBy(_._1)
@@ -621,21 +824,10 @@ private[johnsnowlabs] class RoBertaClassification(
       wordPieceTokenizedQuestion.head.tokens ++ wordPieceTokenizedContext.flatMap(x => x.tokens)
     val decodedAnswer =
       allTokenPieces.slice(startIndex._2 - offsetStartIndex, endIndex._2 - offsetEndIndex)
-    val content =
-      mergeTokenStrategy match {
-        case MergeTokenStrategy.vocab =>
-          decodedAnswer.filter(_.isWordStart).map(x => x.token).mkString(" ")
-        case MergeTokenStrategy.sentencePiece =>
-          val token = ""
-          decodedAnswer
-            .map(x =>
-              if (x.isWordStart) " " + token + x.token
-              else token + x.token)
-            .mkString("")
-            .trim
-      }
+    val content = XXXForClassification.joinWordPieces(decodedAnswer, mergeTokenStrategy)
 
     val totalScore = startIndex._1 * endIndex._1
+    val (answerStart, answerEnd) = XXXForClassification.answerSpanBounds(decodedAnswer)
     Seq(
       Annotation(
         annotatorType = AnnotatorType.CHUNK,
@@ -645,12 +837,126 @@ private[johnsnowlabs] class RoBertaClassification(
         metadata = Map(
           "sentence" -> "0",
           "chunk" -> "0",
-          "start" -> decodedAnswer.head.begin.toString,
+          "start" -> answerStart.toString,
           "start_score" -> startIndex._1.toString,
-          "end" -> decodedAnswer.last.end.toString,
+          "end" -> answerEnd.toString,
           "end_score" -> endIndex._1.toString,
           "score" -> totalScore.toString)))
 
+  }
+
+  /** Batched counterpart of [[predictSpan]], carrying over the same RoBERTa-specific handling
+    * that the shared trait's generic `predictSpanGrouped` does not know about: masking question
+    * and EOS positions before taking the argmax (`processLogits`), RoBERTa's own 3-special-token
+    * offset (`<s> Q </s></s> C </s>` has one more separator than the generic BERT-style
+    * encoding), a product (not average) score, and character-position (not model-position)
+    * start/end metadata.
+    */
+  override def predictSpanGrouped(
+      rowsOfDocuments: Seq[Seq[Annotation]],
+      batchSize: Int,
+      maxSentenceLength: Int,
+      caseSensitive: Boolean,
+      mergeTokenStrategy: String = MergeTokenStrategy.vocab,
+      engine: String = TensorFlow.name): Seq[Seq[Annotation]] = {
+
+    val examples: Seq[SpanExample] = rowsOfDocuments.zipWithIndex.flatMap {
+      case (documents, rowIndex) =>
+        if (documents.isEmpty) None
+        else {
+          val questionAnnot = Seq(documents.head)
+          val contextAnnot = documents.drop(1)
+          val wordPieceTokenizedQuestion =
+            tokenizeDocument(questionAnnot, maxSentenceLength, caseSensitive)
+          val wordPieceTokenizedContext =
+            tokenizeDocument(contextAnnot, maxSentenceLength, caseSensitive)
+          val encoded = encodeSequence(
+            wordPieceTokenizedQuestion,
+            wordPieceTokenizedContext,
+            maxSentenceLength).head
+          Some(
+            SpanExample(rowIndex, wordPieceTokenizedQuestion, wordPieceTokenizedContext, encoded))
+        }
+    }
+
+    if (examples.isEmpty) return rowsOfDocuments.map(_ => Seq.empty[Annotation])
+
+    val resultsWithRow: Seq[(Annotation, Int)] =
+      batchByLength[SpanExample, (Annotation, Int)](examples, batchSize, _.encoded.length) {
+        batch =>
+          val maxLen = batch.map(_.encoded.length).max
+          val paddedEncoded = batch.map { example =>
+            example.encoded ++ Array.fill(maxLen - example.encoded.length)(sentencePadTokenId)
+          }
+          val (rawStartLogits, rawEndLogits) = tagSpan(paddedEncoded)
+
+          batch.zipWithIndex.map { case (example, i) =>
+            val questionLength = example.wordPieceTokenizedQuestion.head.tokens.length
+            val contextLength = example.wordPieceTokenizedContext.head.tokens.length
+            // This example's own unpadded width - the batch may be wider (see processLogits).
+            val validLength = example.encoded.length
+            val (startScores, endScores) =
+              processLogits(
+                rawStartLogits(i),
+                rawEndLogits(i),
+                questionLength,
+                contextLength,
+                validLength)
+
+            // Drop BOS token from valid results, and never let a padding slot win the argmax.
+            val startIndex = startScores.take(validLength).zipWithIndex.drop(1).maxBy(_._1)
+            val endIndex = endScores.take(validLength).zipWithIndex.drop(1).maxBy(_._1)
+
+            val offsetStartIndex = 3 // 3 added special tokens
+            val offsetEndIndex = offsetStartIndex - 1
+
+            val allTokenPieces =
+              example.wordPieceTokenizedQuestion.head.tokens ++
+                example.wordPieceTokenizedContext.flatMap(x => x.tokens)
+            val decodedAnswer =
+              allTokenPieces.slice(startIndex._2 - offsetStartIndex, endIndex._2 - offsetEndIndex)
+            val content =
+              mergeTokenStrategy match {
+                case MergeTokenStrategy.vocab =>
+                  decodedAnswer.filter(_.isWordStart).map(x => x.token).mkString(" ")
+                case MergeTokenStrategy.sentencePiece =>
+                  val token = ""
+                  decodedAnswer
+                    .map(x =>
+                      if (x.isWordStart) " " + token + x.token
+                      else token + x.token)
+                    .mkString("")
+                    .trim
+              }
+
+            val totalScore = startIndex._1 * endIndex._1
+            // decodedAnswer can legitimately be empty (invalid start/end span after masking, e.g.
+            // a genuinely unanswerable question) - fall back to the raw model-position indices
+            // for start/end metadata rather than crashing on decodedAnswer.head/.last.
+            val (startMeta, endMeta) =
+              if (decodedAnswer.isEmpty) (startIndex._2.toString, endIndex._2.toString)
+              else (decodedAnswer.head.begin.toString, decodedAnswer.last.end.toString)
+            val annotation = Annotation(
+              annotatorType = AnnotatorType.CHUNK,
+              begin = 0,
+              end = if (content.isEmpty) 0 else content.length - 1,
+              result = content,
+              metadata = Map(
+                "sentence" -> "0",
+                "chunk" -> "0",
+                "start" -> startMeta,
+                "start_score" -> startIndex._1.toString,
+                "end" -> endMeta,
+                "end_score" -> endIndex._1.toString,
+                "score" -> totalScore.toString))
+
+            (annotation, example.rowIndex)
+          }
+      }
+
+    val byRow =
+      resultsWithRow.groupBy(_._2).map { case (rowIndex, pairs) => rowIndex -> pairs.map(_._1) }
+    rowsOfDocuments.indices.map(rowIndex => byRow.getOrElse(rowIndex, Seq.empty[Annotation]))
   }
 
 }
